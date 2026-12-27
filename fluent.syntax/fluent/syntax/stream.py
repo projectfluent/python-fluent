@@ -226,11 +226,11 @@ class FluentParserStream(ParserStream):
         return self.current_peek == "."
 
     def skip_to_next_entry_start(self, junk_start: int) -> None:
-        last_newline = self.string.rfind(EOL, 0, self.index)
-        if junk_start < last_newline:
-            # Last seen newline is _after_ the junk start. It's safe to rewind
-            # without the risk of resuming at the same broken entry.
-            self.index = last_newline
+        # A failed placeable can consume several potential entries. Resume
+        # the search at the first line break after the broken entry began.
+        first_newline = self.string.find(EOL, junk_start, self.index)
+        if first_newline != -1:
+            self.index = first_newline
 
         while self.current_char:
             # We're only interested in beginnings of line.

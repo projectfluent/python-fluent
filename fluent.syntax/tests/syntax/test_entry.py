@@ -74,6 +74,16 @@ class TestParseEntry:
         message = parser.parse_entry(dedent_ftl(input))
         assert message.to_json() == output
 
+    @pytest.mark.parametrize("eol", ["\n", "\r\n"])
+    def test_junk_ends_at_first_possible_entry(self, parser, eol):
+        source = eol.join(["broken = {", "FUNC(", "-term", ",", "other = OK"])
+        first, second, third, message = parser.parse(source).body
+
+        assert first.content == "broken = {" + eol
+        assert second.content == "FUNC(" + eol
+        assert third.content == "-term" + eol + "," + eol
+        assert message.id.name == "other"
+
     def test_ignore_all_valid_comments(self, parser):
         input = """\
             # Attached Comment

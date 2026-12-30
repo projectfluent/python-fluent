@@ -307,6 +307,29 @@ You can also use the formatted message without unpacking it.
     >>> fmt_msg.attributes
     {'placeholder': 'email@example.com', 'aria-label': 'Login input value', 'title': 'Type your login email'}
 
+Checking for formatting errors
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+Fluent can return text even if an argument is missing. Pass a list as
+``errors`` to collect the errors Fluent reports while formatting the text.
+For example, omitting ``email`` above affects the placeholder even though
+the value formats successfully.
+
+.. code-block:: python
+
+    >>> errors = []
+    >>> message = l10n.format_message("login-input", errors=errors)
+    >>> message.value
+    'Predefined value'
+    >>> [str(error) for error in errors]
+    ['Unknown external: email']
+
+``format_message`` collects errors from the value and its attributes.
+``format_value`` collects errors only from the value. Both methods append
+to the list and return the same result as when ``errors`` is omitted.
+Looking up a missing message or falling back to another language does
+not by itself produce a formatting error.
+
 Known limitations and bugs
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
 

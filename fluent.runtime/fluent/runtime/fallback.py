@@ -10,12 +10,26 @@ from .bundle import FluentBundle
 if TYPE_CHECKING:
     from fluent.syntax.ast import Resource
 
+    from .resolver import Pattern
     from .types import FluentType
 
 
 class FormattedMessage(NamedTuple):
     value: Union[str, None]
     attributes: dict[str, str]
+
+
+def _format_pattern(
+    bundle: FluentBundle,
+    pattern: "Pattern",
+    args: Union[dict[str, Any], None],
+    errors: Union[list[Exception], None],
+) -> str:
+    value, pattern_errors = bundle.format_pattern(pattern, args)
+    if errors is not None:
+        errors.extend(pattern_errors)
+    # Never FluentNone when format_pattern is called externally.
+    return cast(str, value)
 
 
 class FluentLocalization:
@@ -45,8 +59,13 @@ class FluentLocalization:
         self._bundle_it = self._iterate_bundles()
 
     def format_message(
-        self, msg_id: str, args: Union[dict[str, Any], None] = None
+        self,
+        msg_id: str,
+        args: Union[dict[str, Any], None] = None,
+        *,
+        errors: Union[list[Exception], None] = None,
     ) -> FormattedMessage:
+        """Format the value and attributes. Pass a list as ``errors`` to collect formatting errors."""
         bundle, msg = next((
             (bundle, bundle.get_message(msg_id))
             for bundle in self._bundles()
@@ -55,25 +74,20 @@ class FluentLocalization:
         if not bundle or not msg:
             return FormattedMessage(msg_id, {})
         formatted_attrs = {
-            attr: cast(
-                str,
-                bundle.format_pattern(msg.attributes[attr], args)[0],
-            )
-            for attr in msg.attributes
+            attr: _format_pattern(bundle, pattern, args, errors)
+            for attr, pattern in msg.attributes.items()
         }
-        if not msg.value:
-            val = None
-        else:
-            val, _errors = bundle.format_pattern(msg.value, args)
-        return FormattedMessage(
-            # Never FluentNone when format_pattern called externally
-            cast(str, val),
-            formatted_attrs,
-        )
+        value = _format_pattern(bundle, msg.value, args, errors) if msg.value else None
+        return FormattedMessage(value, formatted_attrs)
 
     def format_value(
-        self, msg_id: str, args: Union[dict[str, Any], None] = None
+        self,
+        msg_id: str,
+        args: Union[dict[str, Any], None] = None,
+        *,
+        errors: Union[list[Exception], None] = None,
     ) -> str:
+        """Format only the value. Pass a list as ``errors`` to collect formatting errors."""
         bundle, msg = next((
             (bundle, bundle.get_message(msg_id))
             for bundle in self._bundles()
@@ -81,10 +95,7 @@ class FluentLocalization:
         ), (None, None))
         if not bundle or not msg or not msg.value:
             return msg_id
-        val, _errors = bundle.format_pattern(msg.value, args)
-        return cast(
-            str, val
-        )  # Never FluentNone when format_pattern called externally
+        return _format_pattern(bundle, msg.value, args, errors)
 
     def _create_bundle(self, locales: list[str]) -> FluentBundle:
         return self.bundle_class(

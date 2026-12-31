@@ -1,8 +1,32 @@
 from os.path import join
 
+import pytest
 from fluent.runtime import FluentLocalization, FluentResourceLoader
+from fluent.runtime.errors import FluentReferenceError
 
 from .utils import build_file_tree
+
+
+@pytest.fixture
+def localization(tmp_path):
+    build_file_tree(
+        tmp_path,
+        {
+            "de": {"app.ftl": "ok = Fertig\n"},
+            "en": {
+                "app.ftl": (
+                    "save = Save { $file }\n"
+                    "    .aria-label = Save in { $folder }\n"
+                    "    .title = By { $author }\n"
+                    "input =\n"
+                    "    .placeholder = { $email }\n"
+                )
+            },
+        },
+    )
+    return FluentLocalization(
+        ["de", "en"], ["app.ftl"], FluentResourceLoader(join(tmp_path, "{locale}"))
+    )
 
 
 class TestLocalization:
@@ -11,6 +35,47 @@ class TestLocalization:
             ["en"], ["file.ftl"], FluentResourceLoader("{locale}")
         )
         assert callable(l10n.format_value)
+
+    def test_format_value_collects_only_value_errors(self, localization):
+        errors = []
+        value = localization.format_value("save", errors=errors)
+        assert value == localization.format_value("save") == "Save file"
+        assert errors == [FluentReferenceError("Unknown external: file")]
+
+    def test_format_message_collects_attribute_and_value_errors(self, localization):
+        errors = []
+        message = localization.format_message("save", errors=errors)
+        assert message == localization.format_message("save")
+        assert message.value == "Save file"
+        assert message.attributes == {
+            "aria-label": "Save in folder",
+            "title": "By author",
+        }
+        assert sorted(str(error) for error in errors) == [
+            "Unknown external: author",
+            "Unknown external: file",
+            "Unknown external: folder",
+        ]
+
+    def test_attribute_only_message_appends_errors(self, localization):
+        previous = ValueError("previous error")
+        errors = [previous]
+        message = localization.format_message("input", errors=errors)
+        assert message == (None, {"placeholder": "email"})
+        assert errors == [previous, FluentReferenceError("Unknown external: email")]
+
+    def test_successful_fallback_does_not_report_errors(self, localization):
+        errors = []
+        value = localization.format_value("save", {"file": "notes.txt"}, errors=errors)
+        assert value == "Save notes.txt"
+        assert errors == []
+
+    def test_missing_messages_keep_their_fallback(self, localization):
+        errors = []
+        assert localization.format_value("missing", errors=errors) == "missing"
+        assert localization.format_message("missing", errors=errors) == ("missing", {})
+        assert localization.format_value("input", errors=errors) == "input"
+        assert errors == []
 
     def test_bundles(self, tmp_path):
         build_file_tree(
